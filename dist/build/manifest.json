@@ -1,0 +1,11 @@
+{
+  "resources/js/content-editor.js": {
+    "file": "assets/content-editor-8J9AqQPN.js",
+    "name": "content-editor",
+    "src": "resources/js/content-editor.js",
+    "isEntry": true,
+    "css": [
+      "assets/content-editor-BfAlmhQh.css"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+title: Content Languages
+description: The languages texts are written in — independent of the languages of the admin panel and of the website.
+defaultSort:
+  field: sort_order
+  direction: asc
+searchableColumns:
+  - name
+  - code
+actions:
+  - label: New Content Language
+    modalRoute: content.language.detail
+    modalComponent: cms::content-language-detail
+columns:
+  - field: code
+    label: Code
+  - field: name
+    label: Name
+  - field: is_active
+    label: Active
+    type: bool
+  - field: is_default
+    label: Default
+    type: bool
+  - field: sort_order
+    label: Sort Order

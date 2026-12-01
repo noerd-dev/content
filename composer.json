@@ -1,0 +1,67 @@
+{
+    "name": "noerd/content",
+    "description": "Multi-language contents for the noerd framework: a Notion-like document editor (running text with elements), Content Collections, content languages and the field type content.",
+    "type": "library",
+    "version": "v0.1.0",
+    "keywords": [
+        "laravel",
+        "livewire",
+        "noerd",
+        "content",
+        "editor",
+        "multi-tenant",
+        "multi-language"
+    ],
+    "homepage": "https://noerd.dev",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Johannes Brock"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^12.0 || ^13.0",
+        "livewire/livewire": "^4.0",
+        "noerd/noerd": "^0.18",
+        "symfony/polyfill-mbstring": "^1.32",
+        "symfony/yaml": "^7.1 || ^8.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.18",
+        "orchestra/testbench": "^10.6 || ^11.1",
+        "pestphp/pest": "^4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Noerd\\Content\\": "src/",
+            "Noerd\\Content\\Tests\\": "tests/",
+            "Noerd\\Content\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "scripts": {
+        "test": "pest --compact",
+        "lint": "pint --test"
+    },
+    "minimum-stability": "stable",
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Noerd\\Content\\Providers\\ContentServiceProvider"
+            ]
+        },
+        "noerd": {
+            "boundary": {
+                "forbidden": [
+                    "Noerd\\Cms\\",
+                    "Noerd\\Website\\"
+                ]
+            }
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
+}
