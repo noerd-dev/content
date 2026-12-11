@@ -12,6 +12,7 @@ use Noerd\Content\Models\ContentCollection;
 use Noerd\Content\Models\ContentElement;
 use Noerd\Content\Support\ContentLanguageCodes;
 use Noerd\Content\Support\ContentTypeRegistry;
+use Noerd\Content\Support\MediaValues;
 use Noerd\Contracts\MediaResolverContract;
 use Noerd\Support\HtmlSanitizer;
 
@@ -262,6 +263,54 @@ final class ContentDocumentService
     }
 
     /**
+     * Name and extension of every media id the elements' `media` fields hold.
+     *
+     * @param  list<array<string, mixed>>  $working
+     * @return array<int, array{name: string, extension: string}>
+     */
+    public function mediaFiles(array $working): array
+    {
+        $files = [];
+
+        foreach ($working as $section) {
+            if ($section['kind'] !== 'element') {
+                continue;
+            }
+
+            foreach ($this->fieldsOf($section['key']) as $field) {
+                $value = $section['data'][$this->fieldKey($field)] ?? null;
+
+                if (($field['type'] ?? null) === MediaValues::FILE_TYPE && MediaValues::isReference($value) && ($file = $this->mediaFile((int) $value)) !== null) {
+                    $files[(int) $value] = $file;
+                }
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Name and extension of a media file — read off its path, which carries
+     * the file's name in the library; the resolver answers within the tenant
+     * scope. Null for a file the tenant does not hold.
+     *
+     * @return array{name: string, extension: string}|null
+     */
+    public function mediaFile(int $mediaId): ?array
+    {
+        $url = app(MediaResolverContract::class)->getRelativeUrl($mediaId);
+
+        if ($url === null || $url === '') {
+            return null;
+        }
+
+        // Not parse_url()/basename(): a `#` or `?` in a file name is part of it.
+        $name = rawurldecode(mb_substr($url, (int) mb_strrpos('/' . $url, '/')));
+
+        return ['name' => $name, 'extension' => mb_strtolower(pathinfo($name, PATHINFO_EXTENSION))];
+    }
+
+    /**
      * Entry counts of the element collections of the saved elements, keyed by
      * section uid and field.
      *
@@ -461,6 +510,7 @@ final class ContentDocumentService
             $normalized[$name] = match (true) {
                 $type === 'checkbox' => (bool) $value,
                 $type === 'image' => is_int($value) || (is_string($value) && ctype_digit($value)) ? (int) $value : (is_string($value) && $value !== '' ? $value : null),
+                $type === MediaValues::FILE_TYPE => MediaValues::isReference($value) ? (int) $value : null,
                 in_array($type, self::RICH_TEXT_TYPES, true) => HtmlSanitizer::sanitize(is_scalar($value) ? (string) $value : ''),
                 default => is_scalar($value) ? (string) $value : ($field['default'] ?? ''),
             };
@@ -485,6 +535,8 @@ final class ContentDocumentService
      * - an image is a media id the tenant holds (the resolver answers within
      *   the tenant scope); a stored legacy string (a path, a URL) stays as
      *   long as the client sends it back unchanged, a new string is refused
+     * - a `media` file is a media id the tenant holds, with one of the
+     *   field's `extensions:` when it names any
      * - a select with inline options takes one of its option values
      * - a translatable map takes only codes the tenant edits in
      *   (editableLanguageCodes() of the type); the stored values of other codes are kept
@@ -543,6 +595,16 @@ final class ContentDocumentService
                 continue;
             }
 
+            if ($type === MediaValues::FILE_TYPE) {
+                if ($value === null || $value === '') {
+                    $accepted[$name] = null;
+                } elseif (MediaValues::isReference($value) && $resolver->exists((int) $value) && $this->acceptsFile($field, (int) $value)) {
+                    $accepted[$name] = (int) $value;
+                }
+
+                continue;
+            }
+
             if ($type === 'select' && ($options = $this->optionValues($field)) !== null) {
                 if ($value === null || $value === '' || (is_scalar($value) && in_array((string) $value, $options, true))) {
                     $accepted[$name] = $value === null ? '' : (string) $value;
@@ -559,6 +621,27 @@ final class ContentDocumentService
         }
 
         return $accepted;
+    }
+
+    /**
+     * @param  array<string, mixed>  $field
+     */
+    private function acceptsFile(array $field, int $mediaId): bool
+    {
+        $extensions = $this->fileExtensions($field);
+
+        return $extensions === [] || in_array($this->mediaFile($mediaId)['extension'] ?? '', $extensions, true);
+    }
+
+    /**
+     * The `extensions:` of a `media` field, lowercase — empty = every file.
+     *
+     * @param  array<string, mixed>  $field
+     * @return list<string>
+     */
+    private function fileExtensions(array $field): array
+    {
+        return array_values(array_map(fn(mixed $extension): string => mb_strtolower((string) $extension), (array) ($field['extensions'] ?? [])));
     }
 
     /**
@@ -642,6 +725,7 @@ final class ContentDocumentService
             'options' => $options,
             'placeholder' => isset($field['placeholder']) ? __((string) $field['placeholder']) : null,
             'default' => $field['default'] ?? null,
+            'extensions' => $this->fileExtensions($field),
             'rowFields' => $field['fields'] ?? [],
         ];
     }

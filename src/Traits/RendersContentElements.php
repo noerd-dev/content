@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Noerd\Content\Traits;
 
 use Illuminate\Database\Eloquent\Model;
+use Noerd\Content\Helpers\FieldHelper;
 use Noerd\Content\Models\Content;
 use Noerd\Content\Services\ContentCollectionService;
 use Noerd\Content\Support\ContentLanguageCodes;
@@ -70,7 +71,7 @@ trait RendersContentElements
             // whatever wrote it.
             $data = RichTextValues::sanitizeElement($elementKey, MediaValues::resolveElement(
                 $elementKey,
-                $this->localizeElementData($rawData, $selectedLanguage),
+                $this->blankUntranslated($elementKey, $this->localizeElementData($rawData, $selectedLanguage)),
             ));
 
             $elements[] = [
@@ -173,6 +174,27 @@ trait RendersContentElements
     protected function localizeElementData(array $data, string $selectedLanguage): array
     {
         return $this->localizeArray($data, $selectedLanguage);
+    }
+
+    /**
+     * A translatable field nobody filled in is an EMPTY map, which
+     * localizeArray() cannot tell from an empty list — the templates print
+     * text there, so it is an empty text.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function blankUntranslated(string $elementKey, array $data): array
+    {
+        foreach (FieldHelper::flattenFields(FieldHelper::getElementFields($elementKey)['fields'] ?? []) as $field) {
+            $key = (string) preg_replace('/^\w+\./', '', (string) ($field['name'] ?? ''));
+
+            if (str_starts_with((string) ($field['type'] ?? ''), 'translatable') && ($data[$key] ?? null) === []) {
+                $data[$key] = '';
+            }
+        }
+
+        return $data;
     }
 
     /**

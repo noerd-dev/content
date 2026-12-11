@@ -177,7 +177,55 @@ function image(field, ctx) {
         }
     };
 
-    choose.addEventListener('click', () => ctx.host.pickMedia((mediaId) => ctx.set(mediaId)));
+    choose.addEventListener('click', () => ctx.host.pickMedia((mediaId) => ctx.set(mediaId), 'image'));
+    remove.addEventListener('click', () => ctx.set(null));
+    sync();
+
+    return { element: box, sync };
+}
+
+/** Any file of the media library; `extensions:` narrows it (a video field: mp4). */
+function media(field, ctx) {
+    const box = el('div', 'content-doc-file');
+    const name = el('div', 'content-doc-file-name');
+    const error = el('div', 'content-doc-file-error', { role: 'alert' });
+    const actions = el('div', 'content-doc-image-actions');
+    const choose = el('button', 'content-doc-button', { type: 'button' });
+    const remove = el('button', 'content-doc-button content-doc-button--danger', { type: 'button' });
+    choose.textContent = ctx.host.strings.chooseFile;
+    remove.textContent = ctx.host.strings.removeImage;
+    actions.append(choose, remove);
+    box.append(name, actions, error);
+    error.hidden = true;
+
+    const sync = async () => {
+        const value = ctx.value();
+        remove.hidden = value === null || value === undefined || value === '';
+
+        if (remove.hidden) {
+            name.textContent = ctx.host.strings.noFile;
+            return;
+        }
+
+        const file = await ctx.host.mediaFile(value);
+        if (ctx.value() === value) {
+            name.textContent = file?.name ?? ctx.host.strings.fileMissing;
+        }
+    };
+
+    choose.addEventListener('click', () => ctx.host.pickMedia(async (mediaId) => {
+        const extensions = field.extensions || [];
+        const file = await ctx.host.mediaFile(mediaId);
+        const accepted = extensions.length === 0 || extensions.includes(file?.extension);
+
+        // The server refuses the file as well — here the writer learns why.
+        error.hidden = accepted;
+        error.textContent = accepted ? '' : ctx.host.strings.wrongFileType.replace(':types', extensions.join(', '));
+
+        if (accepted) {
+            ctx.set(mediaId);
+        }
+    }));
     remove.addEventListener('click', () => ctx.set(null));
     sync();
 
@@ -223,6 +271,7 @@ const RENDERERS = {
     select,
     checkbox,
     image,
+    media,
     'elementCollection': elementCollection,
 };
 

@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import BubbleMenu from '@tiptap/extension-bubble-menu';
 import Placeholder from '@tiptap/extension-placeholder';
 import { DOMSerializer } from '@tiptap/pm/model';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { DocumentNode, ElementBlock, TextSection } from './nodes.js';
 import { DocumentNormalizer, newUid } from './normalize.js';
 import { InsertMenu } from './suggestion.js';
@@ -30,6 +31,7 @@ export function documentEditor(config) {
         catalog: config.catalog || [],
         definitions: config.definitions || {},
         previews: { ...(config.previews || {}) },
+        files: { ...(config.files || {}) },
         collectionCounts: config.collectionCounts || {},
         strings: config.strings || {},
         pendingMedia: {},
@@ -164,6 +166,7 @@ export function documentEditor(config) {
             this.catalog = next.catalog || this.catalog;
             this.definitions = next.definitions || this.definitions;
             this.previews = { ...this.previews, ...(next.previews || {}) };
+            this.files = { ...this.files, ...(next.files || {}) };
             this.collectionCounts = next.collectionCounts || {};
             this.raw().commands.setContent(this.documentJson(next.sections), { emitUpdate: false });
 
@@ -227,10 +230,10 @@ export function documentEditor(config) {
             this.$wire.manageContentDocumentCollection(uid, field);
         },
 
-        pickMedia(callback) {
+        pickMedia(callback, kind = null) {
             const token = 'contentdoc' + Math.random().toString(36).slice(2, 12);
             this.pendingMedia[token] = callback;
-            this.$wire.pickContentDocumentMedia(token);
+            this.$wire.pickContentDocumentMedia(token, kind);
         },
 
         mediaSelected(detail) {
@@ -258,6 +261,15 @@ export function documentEditor(config) {
             return url;
         },
 
+        /** Name and extension of a media file, null when it is gone. */
+        async mediaFile(value) {
+            const key = String(value);
+            if (!this.files[key]) {
+                this.files[key] = await this.$wire.contentDocumentMediaFile(Number(value));
+            }
+            return this.files[key];
+        },
+
         // Toolbar ---------------------------------------------------------
 
         command() {
@@ -269,7 +281,17 @@ export function documentEditor(config) {
         },
 
         insertMenu() {
-            this.command().insertContent(' //').run();
+            // A selected element would be replaced by the trigger: go on in
+            // the text behind it (the normalizer keeps one there).
+            const { selection } = this.raw().state;
+            const chain = this.command();
+            if (selection instanceof NodeSelection) {
+                chain.command(({ tr }) => {
+                    tr.setSelection(TextSelection.near(tr.doc.resolve(selection.to)));
+                    return true;
+                });
+            }
+            chain.insertContent(' //').run();
         },
 
         setLink() {

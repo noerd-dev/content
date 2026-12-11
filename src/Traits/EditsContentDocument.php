@@ -107,6 +107,7 @@ trait EditsContentDocument
             'catalog' => array_values(array_map(fn(array $entry): array => array_diff_key($entry, ['fields' => true]), $catalog)),
             'definitions' => $definitions,
             'previews' => (object) $service->mediaPreviews($this->contentDocument),
+            'files' => (object) $service->mediaFiles($this->contentDocument),
             'collectionCounts' => (object) $service->collectionCounts($this->contentDocument),
             'editable' => $this->canSaveObject(),
             // A type written in the content languages brings its own switch:
@@ -218,10 +219,21 @@ trait EditsContentDocument
     }
 
     /**
-     * Open the media library as a picker for an image field; the editor
-     * listens for `mediaSelected` with this token.
+     * Name and extension of a picked media file (`media` fields of the elements).
+     *
+     * @return array{name: string, extension: string}|null
      */
-    public function pickContentDocumentMedia(string $token): void
+    public function contentDocumentMediaFile(int $mediaId): ?array
+    {
+        return $this->canSaveObject() ? $this->contentDocumentService()->mediaFile($mediaId) : null;
+    }
+
+    /**
+     * Open the media library as a picker for an image field (`$kind` image:
+     * only images may be picked) or a `media` field; the editor listens for
+     * `mediaSelected` with this token.
+     */
+    public function pickContentDocumentMedia(string $token, ?string $kind = null): void
     {
         $picker = app(MediaResolverContract::class)->pickerComponent();
 
@@ -229,7 +241,12 @@ trait EditsContentDocument
             return;
         }
 
-        Noerd::modal($picker, ['selectMode' => true, 'selectContext' => $token, 'selectToken' => $token]);
+        Noerd::modal($picker, [
+            'selectMode' => true,
+            'selectContext' => $token,
+            'selectToken' => $token,
+            ...($kind === 'image' ? ['selectKind' => 'image'] : []),
+        ]);
     }
 
     /**

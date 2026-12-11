@@ -239,6 +239,24 @@
     gap: 0.5rem;
 }
 
+.content-doc-file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+
+.content-doc-file-name {
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+}
+
+.content-doc-file-error {
+    flex-basis: 100%;
+    font-size: 0.8125rem;
+    color: #b91c1c;
+}
+
 .content-doc-button {
     border: 1px solid #d4d4d8;
     border-radius: 0.375rem;

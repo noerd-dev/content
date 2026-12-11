@@ -32,6 +32,13 @@ final class MediaValues
     public const DEFAULT_VARIANT = 'web';
 
     /**
+     * The field type of any file of the library (a PDF, a video) — `image`
+     * is its own. It stores the media id as well, but is NOT resolved here:
+     * who may open a file, and under which address, is the frontend's decision.
+     */
+    public const FILE_TYPE = 'media';
+
+    /**
      * Resolve the image fields an element declares in its YAML.
      *
      * @param  array<string, mixed>  $data
@@ -97,6 +104,34 @@ final class MediaValues
         }
 
         return is_string($value) && $value !== '' && ctype_digit($value) && (int) $value > 0;
+    }
+
+    /**
+     * The data keys of an element's image fields, each with the variant it delivers.
+     *
+     * @return array<string, string>
+     */
+    public static function imageFieldsOf(string $elementKey): array
+    {
+        return self::imageKeys(FieldHelper::getElementFields($elementKey)['fields'] ?? []);
+    }
+
+    /**
+     * The data keys of an element's `media` fields (files the frontend serves itself).
+     *
+     * @return list<string>
+     */
+    public static function fileFieldsOf(string $elementKey): array
+    {
+        $keys = [];
+
+        foreach (FieldHelper::flattenFields(FieldHelper::getElementFields($elementKey)['fields'] ?? []) as $field) {
+            if (($field['type'] ?? null) === self::FILE_TYPE && isset($field['name'])) {
+                $keys[] = (string) preg_replace('/^\w+\./', '', (string) $field['name']);
+            }
+        }
+
+        return $keys;
     }
 
     /**

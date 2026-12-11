@@ -63,6 +63,29 @@ trait CreatesContentFixtures
         FieldHelper::clearCache();
     }
 
+    /**
+     * A throwaway element `zz_attachment` with a file field for PDFs only.
+     */
+    protected function createAttachmentElement(): void
+    {
+        $dir = base_path('app-modules/zz-content-fixtures/resources/views/components/elements');
+        File::ensureDirectoryExists($dir);
+        File::put($dir . '/zz-attachment.blade.php', "<div></div>\n");
+        File::put($dir . '/zz-attachment.yml', <<<'YAML'
+            title: 'Attachment'
+            group: 'Zz Test'
+            contentTypes:
+              - zz.document
+            fields:
+              - name: detailData.file
+                label: File
+                type: media
+                extensions:
+                  - PDF
+            YAML);
+        FieldHelper::clearCache();
+    }
+
     protected function removeContentFixtures(): void
     {
         if ($this->zzContentFixtureDirCreated) {

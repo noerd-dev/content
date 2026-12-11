@@ -96,6 +96,11 @@ its `composer.json` boundary): noerd/cms builds the website on it. The framework
   `flattenFields()`), `Support\MediaValues` (image fields store the MEDIA ID, the URL is resolved on
   the way out), `Support\RichTextValues` (rich text sanitized on output), `Support\SafeUrl`,
   `Traits\HandlesImageFields`
+- A field `type: media` holds any file of the library (PDF, video) as its MEDIA ID, narrowed by an
+  optional `extensions:` list (checked by the server, `ContentDocumentService::acceptDraftData()`).
+  It reaches the element template as the id — NOT resolved: the frontend decides who may open the
+  file and under which address (UKI: `PortalContent`). Name and extension are read off
+  `MediaResolverContract::getRelativeUrl()`, so this module needs no media package
 - `Services\ContentRenderer` (`Traits\RendersContentElements`) prepares the elements of a content
   for any frontend: `processPageElements($content, $language)` (localized, images resolved, rich
   text sanitized, Content Collection entries merged in under their field) and
