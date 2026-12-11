@@ -17,6 +17,7 @@ use Noerd\Content\Support\ContentTypeRegistry;
 use Noerd\Contracts\MediaResolverContract;
 use Noerd\Facades\Noerd;
 use Noerd\Helpers\TenantHelper;
+use Noerd\Models\SetupLanguage;
 
 /**
  * The document editor of a detail component whose record extends a content
@@ -73,6 +74,11 @@ trait EditsContentDocument
      */
     public function renderingEditsContentDocument(): void
     {
+        // The form's translatable inputs read the editing language from the
+        // session: one this type is not written in (left from another screen,
+        // or switched off since) would put the name into a language of its own.
+        session([SetupLanguage::SESSION_KEY => $this->contentDocumentLanguageSource()->selectedCode()]);
+
         if (array_key_exists('name', $this->detailData) && ! is_array($this->detailData['name'])) {
             $this->detailData['name'] = [$this->contentDocumentLanguageSource()->selectedCode() => (string) ($this->detailData['name'] ?? '')];
         }
@@ -114,7 +120,7 @@ trait EditsContentDocument
             // a screen of the website (Cms) has the website language switcher
             // in its header already.
             'languageSwitcher' => $this->contentDocumentLanguageSource() === ContentLanguageSource::Content
-                && count(ContentLanguageSource::Content->codes()) > 1,
+                && count(ContentLanguageSource::Content->writingCodes()) > 1,
         ];
     }
 

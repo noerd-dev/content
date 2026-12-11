@@ -23,3 +23,9 @@ fields:
     label: Default
     type: checkbox
     colspan: 6
+  - name: detailData.is_translated
+    label: Translate automatically
+    type: checkbox
+    colspan: 12
+    showIf: offersTranslation
+    showIfNot: detailData.is_default

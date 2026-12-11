@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Noerd\Content\Services;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
@@ -169,10 +170,13 @@ class ContentCollectionService
 
     /**
      * The active rows of a collection as plain data (see entriesOf()).
+     * `$prepare` gets every row with the row schema and its stored data, and
+     * answers the data to use (the renderer puts translations in).
      *
+     * @param  (Closure(ContentCollectionRow, array<int, array<string, mixed>>, array<string, mixed>): array<string, mixed>)|null  $prepare
      * @return list<array<string, mixed>>
      */
-    public function rowsData(ContentCollection $collection, int $depth = 0): array
+    public function rowsData(ContentCollection $collection, int $depth = 0, ?Closure $prepare = null): array
     {
         $rowFields = $collection->fields ?? [];
         $rows = $collection->relationLoaded('rows') ? $collection->rows : $collection->rows()->acrossTenants()->get();
@@ -182,11 +186,12 @@ class ContentCollectionService
 
         return $rows
             ->filter(fn(ContentCollectionRow $row): bool => (bool) $row->is_active)
-            ->map(function (ContentCollectionRow $row) use ($rowFields, $nested, $depth): array {
-                $data = RichTextValues::sanitize(MediaValues::resolve(is_array($row->data) ? $row->data : [], $rowFields), $rowFields);
+            ->map(function (ContentCollectionRow $row) use ($rowFields, $nested, $depth, $prepare): array {
+                $stored = is_array($row->data) ? $row->data : [];
+                $data = RichTextValues::sanitize(MediaValues::resolve($prepare === null ? $stored : $prepare($row, $rowFields, $stored), $rowFields), $rowFields);
 
                 foreach ($nested->get($row->id, collect()) as $child) {
-                    $data[(string) $child->owner_field] = $this->rowsData($child, $depth + 1);
+                    $data[(string) $child->owner_field] = $this->rowsData($child, $depth + 1, $prepare);
                 }
 
                 return $data;

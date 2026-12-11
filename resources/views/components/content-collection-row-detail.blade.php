@@ -236,7 +236,7 @@ new class extends Component {
      */
     private function initializeDetailData(array $data): array
     {
-        $languages = $this->languageSource()->codes();
+        $languages = $this->languageSource()->writingCodes();
 
         foreach ($this->rowSchema()['fields'] ?? [] as $field) {
             $key = ContentCollectionService::fieldName((string) ($field['name'] ?? ''));

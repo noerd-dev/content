@@ -9,7 +9,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Noerd\Content\Database\Factories\ContentFactory;
+use Noerd\Content\Services\ContentTranslations;
 use Noerd\Content\Support\ContentTypeRegistry;
+use Noerd\Content\Support\LanguageMap;
+use Noerd\Content\Support\TranslatableText;
 use Noerd\Traits\BelongsToTenant;
 
 /**
@@ -39,6 +42,16 @@ class Content extends Model
     public function elements(): HasMany
     {
         return $this->hasMany(ContentElement::class)->orderBy('sort');
+    }
+
+    /**
+     * The texts of this content in the languages nobody writes in — read
+     * through ContentTranslations. A list eager-loads them for ONE language
+     * (`['content.translations' => fn ($query) => $query->where('language', …)]`).
+     */
+    public function translations(): HasMany
+    {
+        return $this->hasMany(ContentTranslation::class);
     }
 
     /**
@@ -102,23 +115,24 @@ class Content extends Model
     }
 
     /**
-     * The name in the given language, falling back to the first filled one.
+     * The name in the given language — its translation for a language nobody
+     * writes in —, falling back to the default language of the content's type
+     * and then to the first filled one.
      */
     public function localizedName(?string $language = null): string
     {
-        $names = is_array($this->name) ? $this->name : [];
+        $names = $this->name;
+        $default = null;
 
-        if ($language !== null && is_string($names[$language] ?? null) && $names[$language] !== '') {
-            return $names[$language];
-        }
+        if ($this->tenant_id !== null) {
+            $default = app(ContentTypeRegistry::class)->languageSource((string) $this->type)->codesFor((int) $this->tenant_id)[0] ?? null;
 
-        foreach ($names as $name) {
-            if (is_string($name) && $name !== '') {
-                return $name;
+            if ($language !== null && $language !== $default) {
+                $names = app(ContentTranslations::class)->reader($this, $language)?->map(TranslatableText::CONTENT, (int) $this->getKey(), 'name', $names) ?? $names;
             }
         }
 
-        return '';
+        return LanguageMap::read($names, ...array_filter([$language, $default]));
     }
 
     protected static function newFactory(): ContentFactory

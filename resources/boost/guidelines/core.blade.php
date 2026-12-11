@@ -55,10 +55,44 @@ its `composer.json` boundary): noerd/cms builds the website on it. The framework
 - A type written in the content languages brings its own switch above the editor
   (`content::content-language-switcher`, `source:` names another source). It writes the session's
   editing language (`selectedLanguage`), which the core's translatable inputs read
-- The picklist `contentLanguageOptions` lists the tenant's content languages (a record naming the
-  language its reader reads in — `hr_employees.language`)
+- A content language is WRITTEN or TRANSLATED (`is_translated`, switch "Translate automatically",
+  never the default language): nobody writes in a translated one — the editor, its language switch
+  and every form offer `ContentLanguageSource::writingCodes()`, readers `codes()` / `resolveFor()`.
+  The switch exists only while a module binds a translator (below)
+- The picklist `contentLanguageOptions` lists the tenant's content languages (for a
+  record that names one of them)
 - Reading follows the type's source: `ContentLanguageSource::resolveFor($tenantId, $wanted)` — the
   wanted language when offered, else the default one
+
+### Translations
+
+- `ContentTranslation` (`content_translations`: `content_id`, `owner_type` content |
+  content_element | content_collection_row + `owner_id` + `field` = ONE text, `language`, `text`,
+  `source_hash` of the original it was made from, `is_manual`). The language maps of the records
+  keep only what people wrote; a translation lives nowhere else
+- `Services\ContentTranslations` is the ONE place that reads and writes the table: `sync($content,
+  ?$languages)` has only missing and outdated texts translated and drops the rows of deleted texts,
+  `reader($model, $language)` answers the translations of a content to whoever renders it (a row
+  counts only while its hash matches the original — else the reader gets the ORIGINAL, text by
+  text), `correct()` / `translateAgain()` for people, `isComplete()`, `languagesOf()`. A correction
+  (`is_manual`) stays until its original changes; what somebody wrote in a language before it
+  became a translated one is taken over as a correction. `Content::localizedName($language)`,
+  `ContentRenderer` and `ContentText` already read through it — never query the table by hand.
+  `Services\ContentTexts` names the texts (the `translatable*` fields of the element YAML and of the
+  row schemas)
+- This package knows no AI: a module binds `Contracts\ContentTranslator` (`languagesFor()` = the
+  languages this content is needed in, `translate()` = key → text, a rejected text left out;
+  `TranslationUnavailableException` = the job fails without a retry, `content:translate` tries again later — its message is a translation key
+  shown in the dialog, `lastFailure()`). Without a binding every language is
+  a written one and nothing below exists
+- `Observers\TranslatedContentObserver` queues `Jobs\TranslateContent` (unique per content, delayed)
+  on every save of a content, element or entry; switching a language on queues
+  `TranslateTenantContents`. `content:translate {--tenant=} {--language=} {--fresh}` queues what is
+  missing (hourly while a translator is bound; `--fresh` translates everything again, corrections
+  by hand INCLUDED)
+- The dialog `content::content-translations-modal` (arguments `contentType`, `recordId`) shows
+  original and translation side by side; reading and writing follow the permissions on the RECORD.
+  A module opens it with an `actions:` entry of its detail YAML
 
 @verbatim
 ### Document editor
@@ -104,8 +138,9 @@ its `composer.json` boundary): noerd/cms builds the website on it. The framework
 - `Services\ContentRenderer` (`Traits\RendersContentElements`) prepares the elements of a content
   for any frontend: `processPageElements($content, $language)` (localized, images resolved, rich
   text sanitized, Content Collection entries merged in under their field) and
-  `getComponentMapping()` (element key → `{namespace}::elements.{file}`). The CMS's website
-  renderer extends it
+  `getComponentMapping()` (element key → `{namespace}::elements.{file}`). A text left empty in the
+  reader's language counts as not translated — they read the default one, like in `ContentText`; the
+  CMS's website renderer shares the trait but keeps an empty text empty (`isTranslated()`)
 - `Support\ContentText::markdown($content, $withName, $language)` / `plainText()` are the readable
   text of a content (the text fields of every element and one line per Content Collection entry) —
   the text of a push message, an SMS, a search index. Never read element data by hand for that
@@ -150,6 +185,7 @@ its `composer.json` boundary): noerd/cms builds the website on it. The framework
 - `php artisan noerd:install-content` — config, setup YAML, migrations (offered), the content
   languages of every tenant, "Content Languages" in the setup navigation (no tenant app)
 - `php artisan noerd:update-content` — the same without migrations (picked up by `noerd:update-all`)
+- `php artisan content:translate` — see "Translations"
 - `php artisan content:prune-orphans [--tenant=] [--type=*] [--force]` — reports (with `--force`
   deletes) contents of a registered type whose record is gone
 
@@ -160,4 +196,6 @@ its `composer.json` boundary): noerd/cms builds the website on it. The framework
   `php artisan test --compact app-modules/content/tests` (sequentially). Runtime fixture tables
   `zz_documents` (extension) / `zz_notices` (field type `content`) and the throwaway element
   `zz_shift_plan` (`Tests\Traits\CreatesContentFixtures`)
+- `tests/Fixtures/ZzTranslator` stands in for the translator (bind it BEFORE the languages are
+  read) — never a provider
 - `ModuleBoundaryTest` asserts the boundary and that the code names no `cms_` table

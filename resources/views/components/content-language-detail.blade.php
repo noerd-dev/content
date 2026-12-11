@@ -2,9 +2,12 @@
 
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Noerd\Content\Contracts\ContentTranslator;
 use Noerd\Content\Models\ContentLanguage;
 use Noerd\Helpers\TenantHelper;
+use Noerd\Models\SetupLanguage;
 use Noerd\Traits\NoerdDetail;
 
 new class extends Component {
@@ -16,13 +19,19 @@ new class extends Component {
 
     public $detailModel = ContentLanguage::class;
 
+    /** Whether an installed module translates contents. */
+    #[Locked]
+    public bool $offersTranslation = false;
+
     public function mount(): void
     {
         $this->initDetail();
+        $this->offersTranslation = app()->bound(ContentTranslator::class);
 
         // The next free position — computed, so not a YAML default.
         if (! $this->modelId) {
             $this->detailData['sort_order'] = (int) ContentLanguage::max('sort_order') + 1;
+            $this->detailData['is_translated'] = $this->offersTranslation;
         }
     }
 
@@ -64,6 +73,18 @@ new class extends Component {
                 'detailData.code.unique' => __('A language with this code already exists.'),
             ],
         );
+
+        $this->detailData['is_translated'] = $this->offersTranslation
+            && ! ($this->detailData['is_default'] ?? false)
+            && (bool) ($this->detailData['is_translated'] ?? false);
+
+        // People write in the languages of the admin panel; a further one is
+        // only for readers. A language that was written so far may stay one.
+        if ($this->offersTranslation && ! $this->modelId && ! $this->detailData['is_translated'] && ! in_array($this->detailData['code'], SetupLanguage::activeCodes(), true)) {
+            $this->addError('detailData.is_translated', __('The admin panel is not used in this language, so nobody writes in it. Please have it translated automatically.'));
+
+            return;
+        }
 
         $this->storeLanguage();
     }

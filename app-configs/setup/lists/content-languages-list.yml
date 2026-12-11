@@ -1,5 +1,5 @@
 title: Content Languages
-description: The languages texts are written in — independent of the languages of the admin panel and of the website.
+description: The languages your readers choose from — independent of the languages of the admin panel and of the website.
 defaultSort:
   field: sort_order
   direction: asc
@@ -9,7 +9,7 @@ searchableColumns:
 actions:
   - label: New Content Language
     modalRoute: content.language.detail
-    modalComponent: cms::content-language-detail
+    modalComponent: content::content-language-detail
 columns:
   - field: code
     label: Code
@@ -20,6 +20,9 @@ columns:
     type: bool
   - field: is_default
     label: Default
+    type: bool
+  - field: is_translated
+    label: Translated automatically
     type: bool
   - field: sort_order
     label: Sort Order

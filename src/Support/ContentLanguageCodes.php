@@ -6,6 +6,7 @@ namespace Noerd\Content\Support;
 
 use Closure;
 use Illuminate\Support\Facades\Schema;
+use Noerd\Content\Contracts\ContentTranslator;
 use Noerd\Content\Models\ContentLanguage;
 use Noerd\Helpers\TenantHelper;
 use Noerd\Support\RequestState;
@@ -42,6 +43,8 @@ final class ContentLanguageCodes
     private const MEMO = 'content.language-codes';
 
     private const KNOWN = 'known';
+
+    private const TRANSLATED = 'translated:';
 
     /**
      * Further sources of codes a stored language map may carry (the website's
@@ -94,6 +97,33 @@ final class ContentLanguageCodes
         );
 
         return $memo[$tenantId] = $codes === [] ? self::FALLBACK : $codes;
+    }
+
+    /**
+     * The active content languages nobody writes in: a translator fills them
+     * from the default language (`is_translated`). While no module binds one
+     * (ContentTranslator), every language is a written one.
+     *
+     * @return list<string>
+     */
+    public static function translatedFor(int $tenantId): array
+    {
+        if ($tenantId === 0 || ! app()->bound(ContentTranslator::class)) {
+            return [];
+        }
+
+        $memo = &RequestState::bucket(self::MEMO);
+
+        return $memo[self::TRANSLATED . $tenantId] ??= self::query(
+            fn(): array => ContentLanguage::query()
+                ->ofTenant($tenantId)
+                ->where('is_active', true)
+                ->where('is_default', false)
+                ->where('is_translated', true)
+                ->orderBy('sort_order')
+                ->pluck('code')
+                ->all(),
+        );
     }
 
     /**

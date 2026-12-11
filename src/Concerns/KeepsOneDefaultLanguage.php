@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Noerd\Content\Concerns;
 
+use Noerd\Helpers\TenantHelper;
+
 /**
  * The invariant of a tenant's language list (website languages, content
  * languages): the first language of a tenant is its active default, exactly
@@ -33,8 +35,12 @@ trait KeepsOneDefaultLanguage
         });
 
         static::saving(function (self $language): void {
-            // The first language of a tenant is its default.
-            if (! $language->exists && static::query()->ofTenant((int) $language->tenant_id)->count() === 0) {
+            // The first language of a tenant is its default. The tenant is only
+            // stamped on `creating`, after this event: a language added in a
+            // form names none yet.
+            $tenantId = (int) ($language->tenant_id ?? TenantHelper::currentTenantId());
+
+            if (! $language->exists && static::query()->ofTenant($tenantId)->count() === 0) {
                 $language->is_default = true;
                 $language->is_active = true;
             }

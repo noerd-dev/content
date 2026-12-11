@@ -8,7 +8,8 @@ use Noerd\Models\SetupLanguage;
 /*
  | The language switch of a document written in the CONTENT languages (a
  | message, an intranet page) — the tenant's content languages, independent of
- | the admin panel's and the website's languages. It sets the editing language
+ | the admin panel's and the website's languages; one that is translated instead of
+ | written is not offered. It sets the editing language
  | of the session (the translatable inputs of the form follow it) and tells the
  | hosting editor (`languageChanged`). Mounted with `source: 'cms'` it switches
  | between the languages of that source instead (an entry of a website
@@ -20,8 +21,8 @@ new class extends Component {
 
     public function setLanguage(string $code): void
     {
-        // Only an active language of the source becomes the editing language.
-        if (! in_array($code, $this->languageSource()->codes(), true)) {
+        // Only a language somebody writes in becomes the editing language.
+        if (! in_array($code, $this->languageSource()->writingCodes(), true)) {
             return;
         }
 
@@ -37,7 +38,7 @@ new class extends Component {
         $source = $this->languageSource();
 
         return [
-            'languages' => $source->list()->names(),
+            'languages' => array_intersect_key($source->list()->names(), array_flip($source->writingCodes())),
             'selected' => $source->selectedCode(),
         ];
     }

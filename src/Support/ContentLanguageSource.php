@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Noerd\Content\Support;
 
 use Noerd\Content\Contracts\LanguageList;
+use Noerd\Helpers\TenantHelper;
 use Noerd\Models\SetupLanguage;
 
 /**
@@ -23,9 +24,12 @@ use Noerd\Models\SetupLanguage;
  *   provides the list (noerd/cms: `cms_languages`) through LanguageLists;
  *   without it the source answers the content languages
  *
- * The document editor offers, accepts and stores only the codes of its type's
- * source; the language it opens in is the editing language of the session
- * when it is one of them, else the first (the default) code.
+ * READERS are offered every code of the source (codes(), resolveFor()). A
+ * content language may be a translated one, which nobody writes in
+ * (ContentTranslations fills it): the document editor offers, accepts and
+ * stores only the WRITING codes of its type's source; the language it opens
+ * in is the editing language of the session when it is one of them, else the
+ * first (the default) code.
  */
 enum ContentLanguageSource: string
 {
@@ -53,14 +57,35 @@ enum ContentLanguageSource: string
     }
 
     /**
+     * The codes the current tenant WRITES in, the default language first.
+     *
+     * @return list<string>
+     */
+    public function writingCodes(): array
+    {
+        return array_values(array_diff($this->codes(), $this->translatedCodesFor((int) (TenantHelper::currentTenantId() ?? 0))));
+    }
+
+    /**
+     * The codes of a tenant nobody writes in: a translator fills them. Only
+     * the content languages know such.
+     *
+     * @return list<string>
+     */
+    public function translatedCodesFor(int $tenantId): array
+    {
+        return $this->list() instanceof ContentLanguageList ? ContentLanguageCodes::translatedFor($tenantId) : [];
+    }
+
+    /**
      * The language the editor works in: the session's editing language when
-     * the source offers it, otherwise the default language. The session key
+     * somebody writes in it, otherwise the default language. The session key
      * is the editing language of every backend form (translatable inputs bind
      * to it), so a form and its document always show the same language.
      */
     public function selectedCode(): string
     {
-        $codes = $this->codes();
+        $codes = $this->writingCodes();
         $selected = session(SetupLanguage::SESSION_KEY);
 
         return is_string($selected) && in_array($selected, $codes, true) ? $selected : ($codes[0] ?? 'en');

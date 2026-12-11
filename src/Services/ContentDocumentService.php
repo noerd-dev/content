@@ -11,6 +11,7 @@ use Noerd\Content\Models\Content;
 use Noerd\Content\Models\ContentCollection;
 use Noerd\Content\Models\ContentElement;
 use Noerd\Content\Support\ContentLanguageCodes;
+use Noerd\Content\Support\ContentLanguageSource;
 use Noerd\Content\Support\ContentTypeRegistry;
 use Noerd\Content\Support\MediaValues;
 use Noerd\Contracts\MediaResolverContract;
@@ -63,7 +64,7 @@ final class ContentDocumentService
      */
     public static function editableLanguageCodes(string $contentType): array
     {
-        return app(ContentTypeRegistry::class)->languageSource($contentType)->codes();
+        return app(ContentTypeRegistry::class)->languageSource($contentType)->writingCodes();
     }
 
     /**
@@ -133,7 +134,7 @@ final class ContentDocumentService
 
         $result = [];
         $seen = [];
-        $typeCodes = $languageCodes ?? ContentLanguageCodes::active();
+        $typeCodes = $languageCodes ?? ContentLanguageSource::Content->writingCodes();
         $activeCodes = array_values(array_unique([$language, ...$typeCodes]));
 
         foreach (array_slice($draft, 0, self::MAX_SECTIONS) as $item) {

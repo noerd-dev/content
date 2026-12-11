@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Noerd\Content\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Noerd\Content\Commands\ContentInstallCommand;
 use Noerd\Content\Commands\ContentUpdateCommand;
 use Noerd\Content\Commands\PruneOrphanedContentsCommand;
+use Noerd\Content\Commands\TranslateContentsCommand;
+use Noerd\Content\Contracts\ContentTranslator;
 use Noerd\Content\Http\Controllers\AssetController;
+use Noerd\Content\Models\Content;
 use Noerd\Content\Models\ContentCollectionRow;
 use Noerd\Content\Models\ContentElement;
 use Noerd\Content\Models\ContentLanguage;
+use Noerd\Content\Observers\TranslatedContentObserver;
 use Noerd\Content\Services\ContentCollectionService;
 use Noerd\Content\Support\ContentCollectionOwners;
 use Noerd\Content\Support\ContentLanguageCodes;
@@ -36,6 +41,7 @@ class ContentServiceProvider extends NoerdModuleServiceProvider
         ContentInstallCommand::class,
         ContentUpdateCommand::class,
         PruneOrphanedContentsCommand::class,
+        TranslateContentsCommand::class,
     ];
 
     protected array $configs = ['content'];
@@ -118,6 +124,19 @@ class ContentServiceProvider extends NoerdModuleServiceProvider
         Tenant::created(function (Tenant $tenant): void {
             ContentLanguage::ensureDefaultLanguagesForTenant((int) $tenant->id);
         });
+
+        Content::observe(TranslatedContentObserver::class);
+        ContentElement::observe(TranslatedContentObserver::class);
+        ContentCollectionRow::observe(TranslatedContentObserver::class);
+
+        // What a failed job or a used-up budget left untranslated.
+        if ($this->app->runningInConsole()) {
+            $this->app->booted(function (): void {
+                if ($this->app->bound(ContentTranslator::class)) {
+                    $this->app->make(Schedule::class)->command('content:translate')->hourly()->withoutOverlapping();
+                }
+            });
+        }
     }
 
     /**

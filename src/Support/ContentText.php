@@ -8,6 +8,7 @@ use Noerd\Content\Helpers\FieldHelper;
 use Noerd\Content\Models\Content;
 use Noerd\Content\Models\ContentElement;
 use Noerd\Content\Services\ContentCollectionService;
+use Noerd\Content\Services\ContentTranslations;
 
 /**
  * The readable text of a content as Markdown: the name as a heading, then the
@@ -19,8 +20,9 @@ use Noerd\Content\Services\ContentCollectionService;
  * 16:00"). plainText() is the same without Markdown — the text of a push
  * message or an SMS.
  *
- * Translatable values are read in the given language (else the default language
- * of the content type's own languages), falling back to the first filled one.
+ * Translatable values are read in the given language — from the translations
+ * for a language nobody writes in —, else in the default language of the
+ * content type's own languages, else in the first filled one.
  * Rich text keeps its headings (h1–h3 → `#`), so a
  * chunker can split along them. Runs headless: the tenant comes from the content.
  */
@@ -49,9 +51,10 @@ final class ContentText
     {
         // The type's own languages — the content languages of a message, the
         // website languages of a website page.
-        $language = app(ContentTypeRegistry::class)
-            ->languageSource((string) $content->type)
-            ->resolveFor((int) $content->tenant_id, $language);
+        $source = app(ContentTypeRegistry::class)->languageSource((string) $content->type);
+        $language = $source->resolveFor((int) $content->tenant_id, $language);
+        $default = $source->defaultFor((int) $content->tenant_id);
+        $translated = app(ContentTranslations::class)->reader($content, $language);
         $parts = [];
 
         $name = $withName ? $content->localizedName($language) : '';
@@ -62,7 +65,7 @@ final class ContentText
         $elements = $content->relationLoaded('elements') ? $content->elements : $content->elements()->get();
 
         foreach ($elements as $element) {
-            $text = self::elementText($element, $language);
+            $text = self::elementText($element, $language, $default, $translated);
 
             if ($text !== '') {
                 $parts[] = $text;
@@ -84,7 +87,13 @@ final class ContentText
         return mb_trim(preg_replace("/\n{3,}/", "\n\n", $text) ?? $text);
     }
 
-    public static function elementText(ContentElement $element, string $language): string
+    /**
+     * The text of one element.
+     *
+     * @param  string|null  $default  the language a text missing in `$language` is read in
+     * @param  TranslatedContent|null  $translated  the translations, for a language nobody writes in
+     */
+    public static function elementText(ContentElement $element, string $language, ?string $default = null, ?TranslatedContent $translated = null): string
     {
         $definition = FieldHelper::getElementFields((string) $element->element_key);
         $data = is_array($element->data) ? $element->data : [];
@@ -93,6 +102,7 @@ final class ContentText
             return '';
         }
 
+        $data = $translated?->apply(TranslatableText::ELEMENT, (int) $element->getKey(), $definition['fields'] ?? [], $data) ?? $data;
         $parts = [];
 
         foreach (FieldHelper::flattenFields($definition['fields'] ?? []) as $field) {
@@ -105,12 +115,12 @@ final class ContentText
             $key = preg_replace('/^\w+\./', '', (string) ($field['name'] ?? ''));
 
             if ($type === ContentCollectionService::FIELD_TYPE) {
-                $parts[] = self::collectionText($element, (string) $key, $language);
+                $parts[] = self::collectionText($element, (string) $key, $language, $default, $translated);
 
                 continue;
             }
 
-            $value = self::localize($data[$key] ?? null, $language);
+            $value = LanguageMap::read($data[$key] ?? null, ...array_filter([$language, $default]));
 
             if ($value === '') {
                 continue;
@@ -126,7 +136,7 @@ final class ContentText
      * The entries of the element's collection of $field, one line each: the
      * text values of the row schema, joined.
      */
-    private static function collectionText(ContentElement $element, string $field, string $language): string
+    private static function collectionText(ContentElement $element, string $field, string $language, ?string $default, ?TranslatedContent $translated): string
     {
         $collection = app(ContentCollectionService::class)->find($element, $field);
 
@@ -142,11 +152,12 @@ final class ContentText
 
         foreach ($collection->rows()->acrossTenants()->where('is_active', true)->get() as $row) {
             $data = is_array($row->data) ? $row->data : [];
+            $data = $translated?->apply(TranslatableText::ROW, (int) $row->getKey(), $collection->fields ?? [], $data) ?? $data;
             $values = [];
 
             foreach ($rowFields as $rowField) {
                 $key = preg_replace('/^\w+\./', '', (string) ($rowField['name'] ?? ''));
-                $value = self::localize($data[$key] ?? null, $language);
+                $value = LanguageMap::read($data[$key] ?? null, ...array_filter([$language, $default]));
                 $value = in_array((string) ($rowField['type'] ?? ''), self::RICH_TEXT_TYPES, true) ? self::htmlToMarkdown($value) : mb_trim($value);
 
                 if ($value !== '') {
@@ -160,29 +171,6 @@ final class ContentText
         }
 
         return implode("\n", $lines);
-    }
-
-    private static function localize(mixed $value, string $language): string
-    {
-        if (is_string($value)) {
-            return $value;
-        }
-
-        if (! is_array($value)) {
-            return is_scalar($value) ? (string) $value : '';
-        }
-
-        if (is_string($value[$language] ?? null) && $value[$language] !== '') {
-            return $value[$language];
-        }
-
-        foreach ($value as $candidate) {
-            if (is_string($candidate) && $candidate !== '') {
-                return $candidate;
-            }
-        }
-
-        return '';
     }
 
     private static function htmlToMarkdown(string $html): string

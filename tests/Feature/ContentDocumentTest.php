@@ -144,3 +144,14 @@ it('renders a translatable field nobody filled in as an empty text', function ()
 
     expect(app(ContentRenderer::class)->processPageElements($document->ownContent(), 'de')[0]['data']->headline)->toBe('');
 });
+
+it('renders the default language where a translation was left empty', function (): void {
+    $document = ZzDocument::create(['tenant_id' => $this->tenantId, 'name' => ['de' => 'Plan']]);
+    ContentElement::create(['content_id' => $document->content_id, 'element_key' => 'rich_text', 'sort' => 0, 'data' => ['text' => ['en' => '<p> </p>', 'de' => '<p>Hallo</p>']]]);
+    ContentElement::create(['content_id' => $document->content_id, 'element_key' => 'zz_shift_plan', 'sort' => 1, 'data' => ['headline' => ['en' => '', 'de' => 'Woche']]]);
+
+    $elements = app(ContentRenderer::class)->processPageElements($document->ownContent(), 'en');
+
+    expect($elements[0]['data']->text)->toBe('<p>Hallo</p>')
+        ->and($elements[1]['data']->headline)->toBe('Woche');
+});

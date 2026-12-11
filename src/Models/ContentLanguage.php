@@ -8,16 +8,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Noerd\Content\Concerns\KeepsOneDefaultLanguage;
 use Noerd\Content\Database\Factories\ContentLanguageFactory;
+use Noerd\Content\Jobs\TranslateTenantContents;
 use Noerd\Content\Support\ContentLanguageCodes;
 use Noerd\Support\TenantContext;
 use Noerd\Traits\BelongsToTenant;
 
 /**
- * A language the tenant's CONTENTS are written in (a message to employees, an
- * intranet page, a legal text). It is its own list, independent of the
+ * A language the tenant's CONTENTS are read in (a message to employees, an
+ * intranet page, a legal text) — written by people, or with `is_translated`
+ * filled by a translator from the default language. It is its own list, independent of the
  * languages the backend runs in (SetupLanguage — what a user picks for the
  * admin panel) and of the website's languages (CmsLanguage): a tenant with a
- * German-only backend still writes a message in German and Polish.
+ * German-only backend still reaches its people in Polish.
  */
 class ContentLanguage extends Model
 {
@@ -57,6 +59,23 @@ class ContentLanguage extends Model
         });
     }
 
+    protected static function booted(): void
+    {
+        // The default language is what the others are translated FROM — also
+        // when it became the default because the former one was deleted.
+        static::saving(function (self $language): void {
+            if ($language->is_default) {
+                $language->is_translated = false;
+            }
+        });
+
+        static::saved(function (self $language): void {
+            if ($language->is_translated && $language->is_active && ($language->wasRecentlyCreated || $language->wasChanged(['is_translated', 'is_active', 'code']))) {
+                TranslateTenantContents::dispatch((int) $language->tenant_id)->afterCommit();
+            }
+        });
+    }
+
     protected static function newFactory(): ContentLanguageFactory
     {
         return ContentLanguageFactory::new();
@@ -75,6 +94,7 @@ class ContentLanguage extends Model
         return [
             'is_active' => 'boolean',
             'is_default' => 'boolean',
+            'is_translated' => 'boolean',
             'sort_order' => 'integer',
         ];
     }
