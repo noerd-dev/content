@@ -19,8 +19,64 @@
     line-height: 1.65;
 }
 
-.content-doc-editor > .content-doc-text > :first-child {
+/* Running text, in the document and in the rich text fields of an element. The backend's
+   Tailwind reset strips headings, lists and links of their look; the website's own
+   `.rich-text` styles do not exist here. */
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) > * {
+    margin: 0 0 0.5rem;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) > :is(h1, h2, h3) {
+    margin-top: 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) > h1 {
+    font-size: 1.875rem;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) > h2 {
+    font-size: 1.5rem;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) > h3 {
+    font-size: 1.25rem;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) > :first-child {
     margin-top: 0;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) :is(ul, ol) {
+    padding-left: 1.5rem;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) ul {
+    list-style: disc;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) ol {
+    list-style: decimal;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) blockquote {
+    border-left: 3px solid #d1d5db;
+    padding-left: 1rem;
+    font-style: italic;
+    color: #6b7280;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) hr {
+    margin: 1rem 0;
+    border: 0;
+    border-top: 1px solid #d1d5db;
+}
+
+:is(.content-doc-text, .content-doc-richtext-area .ProseMirror) a {
+    color: #2563eb;
+    text-decoration: underline;
 }
 
 .content-doc-editor p.is-empty::before,
